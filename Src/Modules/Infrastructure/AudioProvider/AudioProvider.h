@@ -7,7 +7,7 @@
 
 #pragma once
 
-#ifdef TARGET_ROBOT
+#if defined TARGET_ROBOT || defined TARGET_MUJOCO
 #include <alsa/asoundlib.h>
 #endif
 #include "Framework/Module.h"
@@ -53,7 +53,7 @@ MODULE(AudioProvider,
 class AudioProvider : public AudioProviderBase
 {
 private:
-#ifdef TARGET_ROBOT
+#if defined TARGET_ROBOT || defined TARGET_MUJOCO
   snd_pcm_t* handle; /**< The ALSA handle for the audio input. */
   unsigned currentCaptureVolume = 1000; /**< The current capture volume. The initial value enforces setting the volume at least once. */
   unsigned soundLostTimestamp = 0; /**< The last time a lost audio stream was announced. */

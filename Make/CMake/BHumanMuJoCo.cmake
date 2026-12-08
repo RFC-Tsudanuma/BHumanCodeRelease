@@ -29,3 +29,6 @@ target_link_libraries(BHumanMuJoCo PRIVATE Flags::Default)
 set_source_files_properties("${BHUMAN_PREFIX}/Src/Modules/Infrastructure/BoosterProvider/BoosterProvider.cpp"
     "${BHUMAN_PREFIX}/Src/Threads/Motion.cpp" "${BHUMAN_MUJOCO_ROOT_DIR}/Main.cpp"
     PROPERTIES COMPILE_OPTIONS -fdelayed-template-parsing SKIP_PRECOMPILE_HEADERS ON)
+
+# AudioProvider captures from ALSA (e.g. an snd-aloop loopback device).
+target_link_libraries(B-Human PRIVATE ALSA::ALSA)

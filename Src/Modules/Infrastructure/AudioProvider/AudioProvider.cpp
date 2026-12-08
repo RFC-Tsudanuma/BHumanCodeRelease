@@ -14,7 +14,7 @@
 
 MAKE_MODULE(AudioProvider);
 
-#ifdef TARGET_ROBOT
+#if defined TARGET_ROBOT || defined TARGET_MUJOCO
 
 AudioProvider::AudioProvider()
 {
@@ -25,12 +25,16 @@ AudioProvider::AudioProvider()
   ASSERT(!duerWenEncoded || channels == 3);
   ASSERT(!duerWenEncoded || frames == 1024);
 
+#ifdef TARGET_ROBOT
   if(duerWenEncoded)
   {
     VERIFY(!Duerwen_wakeup_init(&wakeupHandle, 0));
     for(auto& buffer : buffers)
       buffer.resize(frames);
   }
+#else
+  ASSERT(!duerWenEncoded); // No DuerWen library in the simulation, e.g. capture from an ALSA loopback device.
+#endif
 
   unsigned i;
   for(i = 0; i < retries; ++i)
@@ -39,6 +43,14 @@ AudioProvider::AudioProvider()
       break;
     Thread::sleep(retryDelay);
   }
+#ifdef TARGET_MUJOCO
+  if(i == retries)
+  {
+    OUTPUT_WARNING("Could not open audio device '" << card << "', running without audio");
+    handle = nullptr;
+    return;
+  }
+#endif
   ASSERT(i < retries);
 
   snd_pcm_hw_params_t* params;
@@ -63,22 +75,35 @@ AudioProvider::AudioProvider()
 
 AudioProvider::~AudioProvider()
 {
-  snd_pcm_close(handle);
+  if(handle)
+    snd_pcm_close(handle);
+#ifdef TARGET_ROBOT
   if(wakeupHandle)
     Duerwen_wakeup_unit(wakeupHandle);
+#endif
 }
 
 void AudioProvider::update(AudioData& theAudioData)
 {
+#ifdef TARGET_MUJOCO
+  if(!handle)
+  {
+    Thread::sleep(frames * 1000 / sampleRate);
+    timestamp = Time::getCurrentSystemTime();
+    return;
+  }
+#endif
   theAudioData.channels = channels;
   theAudioData.sampleRate = sampleRate;
 
+#ifdef TARGET_ROBOT // The simulation captures from a loopback device without capture volume.
   if(captureVolume != currentCaptureVolume)
   {
     if(!setCaptureVolume())
       OUTPUT_WARNING("Could not set capture volume for '" << element << "' to " << captureVolume);
     currentCaptureVolume = captureVolume;
   }
+#endif
 
   theAudioData.samples.resize(frames * channels);
   for(;;)
@@ -125,8 +150,10 @@ void AudioProvider::update(AudioData& theAudioData)
         theAudioData.samples.clear();
   }
 
+#ifdef TARGET_ROBOT
   if(duerWenEncoded && !theAudioData.samples.empty())
     duerWenDecode(theAudioData.samples);
+#endif
 
   // Reset for next capture.
   captured = 0;
@@ -164,6 +191,7 @@ bool AudioProvider::setCaptureVolume()
   return true;
 }
 
+#ifdef TARGET_ROBOT
 void AudioProvider::duerWenDecode([[maybe_unused]] std::vector<AudioData::Sample>& samples)
 {
   const std::array<short, 6>* encoded = reinterpret_cast<const std::array<short, 6>*>(samples.data());
@@ -178,9 +206,10 @@ void AudioProvider::duerWenDecode([[maybe_unused]] std::vector<AudioData::Sample
     for(unsigned channel = 0; channel < channels; ++channel)
       samples.push_back(static_cast<float>(buffers[channel][sample]) * factor);
 }
+#endif
 
 
-#else // !defined TARGET_ROBOT
+#else // !defined TARGET_ROBOT && !defined TARGET_MUJOCO
 
 AudioProvider::AudioProvider() {}
 AudioProvider::~AudioProvider() {}
